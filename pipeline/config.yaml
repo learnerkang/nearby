@@ -18,6 +18,13 @@ region:
 #   SEATGEEK_CLIENT_ID    - https://platform.seatgeek.com (free)
 # A source with a missing key is skipped with a warning, not an error, so the
 # pipeline still produces a snapshot on a fresh clone.
+#
+# Per-source options:
+#   refresh_minutes  reuse this source's last result until it is this old.
+#                    Omit to fetch on every run. Set it on feeds that need many
+#                    requests per refresh, out of courtesy to the site.
+#   may_be_empty     zero events is normal. Otherwise zero is treated as a
+#                    breakage: the last good result is kept and it is reported.
 sources:
   - id: ticketmaster
     type: ticketmaster
@@ -47,6 +54,69 @@ sources:
     enabled: true
     max_detail_fetches: 60
     horizon_days: 120
+
+  - id: grand_sierra
+    type: grand_sierra
+
+  - id: peppermill
+    type: peppermill
+
+  - id: crystal_bay
+    type: crystal_bay
+
+  - id: visit_reno_tahoe
+    type: visit_reno_tahoe
+
+  - id: brewery_arts
+    type: tribe_events
+    base_url: "https://breweryarts.org"
+    default_category: arts
+
+  - id: discovery_museum
+    type: tribe_events
+    base_url: "https://nvdm.org"
+    default_category: family
+    fallback_venue:
+      name: "The Discovery"
+      lat: 39.521733
+      lon: -119.80896
+      address: "490 S Center St"
+      city: "Reno"
+      state: "NV"
+
+  # Off: the feed exists but the server stopped answering during testing.
+  - id: downtown_reno
+    type: tribe_events
+    enabled: false
+    base_url: "https://downtownreno.org"
+    per_page: 10                # the server times out on bigger pages
+
+  - id: sierra_arts
+    type: tribe_events
+    base_url: "https://sierraarts.org"
+    default_category: arts
+    may_be_empty: true
+
+  - id: visit_virginia_city
+    type: tribe_events
+    base_url: "https://visitvirginiacitynv.com"
+    may_be_empty: true
+
+  - id: edible_reno_tahoe
+    type: tribe_events
+    base_url: "https://ediblerenotahoe.com"
+    default_category: food
+    refresh_minutes: 15
+
+  - id: visit_lake_tahoe
+    type: tribe_events
+    base_url: "https://visitlaketahoe.com"
+    refresh_minutes: 30
+
+  - id: unr
+    type: localist
+    base_url: "https://events.unr.edu"
+    refresh_minutes: 30
 
 output:
   dir: "../site"

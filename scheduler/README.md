@@ -1,0 +1,19 @@
+# Scheduler
+
+Starts the event build every 5 minutes, because GitHub's own scheduler is too
+unreliable for that. It does nothing else and holds no event data.
+
+One-time setup, with a free Cloudflare account:
+
+1. On GitHub, create a **fine-grained** personal access token limited to the
+   `nearby` repository, with one permission: **Actions: Read and write**.
+2. In this folder:
+
+   ```bash
+   npx wrangler login
+   npx wrangler secret put GITHUB_TOKEN   # paste the token when asked
+   npx wrangler deploy
+   ```
+
+Never commit the token. When it expires, make a new one and repeat
+`secret put`; until then `backup-schedule.yml` keeps slower updates going.

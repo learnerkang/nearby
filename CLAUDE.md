@@ -12,12 +12,17 @@ Built for a small friend group. Read `README.md` for the full rationale.
   Both are described under "Decisions" below.
 - **It has still never been run** on a simulator or a device. Compiling is not
   launching, and the interesting failures left are runtime ones.
-- **The Python pipeline is verified working** against the live sites: 70 real
-  Reno events, 19 unit tests passing.
-- **The pipeline is live in production.** GitHub Actions cron is running and
-  `https://learnerkang.github.io/nearby/manifest.json` serves a current
-  snapshot. All 69 events in it decode through the Swift `Event`/`Snapshot`
-  types, verified by compiling those files natively on macOS.
+- **Current focus (2026-12-25): event data first, then presentation.** Goal:
+  every event at the main venues, small businesses and privately organised
+  ones, refreshed every 5 minutes.
+- **The pipeline was widened on branch `broader-event-coverage`** and run
+  against the live sites: 576 events without any API keys, 44 tests passing.
+- **Production stopped on 2026-11-07.** GitHub disabled the workflow after 60
+  days without a commit. To resume: merge the branch, re-enable the workflow
+  (`gh workflow enable build-snapshot.yml`), then set up `scheduler/`.
+- `TICKETMASTER_API_KEY` is set as a repo secret and works. SeatGeek returned
+  nothing in the last production snapshot, so its key is probably missing.
+- `health.json`, published beside the snapshot, shows which sources are broken.
 - **Not yet on the App Store.** See `docs/APP_STORE.md`.
 
 ## Placeholders that must be replaced before anything works
@@ -31,8 +36,8 @@ Built for a small friend group. Read `README.md` for the full rationale.
 
 ## Architecture, and why
 
-**There is no backend.** A GitHub Actions cron builds a static JSON snapshot
-every 3 hours and publishes it to GitHub Pages. The app downloads it and does
+**There is no backend.** A GitHub Actions job, started by `scheduler/`, builds a static JSON snapshot
+every 5 minutes and publishes it to GitHub Pages. The app downloads it and does
 all location matching on-device.
 
 This was a deliberate reversal of the original plan to host on the owner's
@@ -49,12 +54,12 @@ false and must be accompanied by updating them.**
 cd pipeline
 pip install -r requirements.txt
 python -m nearby.cli              # build snapshot into ../site/
-python -m pytest tests -q         # 19 tests
+python -m pytest tests -q         # 44 tests
 python verify_snapshot.py ../site/events.json
 ```
 
 Works with no API keys — Ticketmaster and SeatGeek skip with a warning and the
-two local sources still produce a usable snapshot.
+other sources still produce a usable snapshot.
 
 ```bash
 brew install xcodegen && cd ios && xcodegen generate && open Nearby.xcodeproj
@@ -91,6 +96,25 @@ brew install xcodegen && cd ios && xcodegen generate && open Nearby.xcodeproj
 - **`start_is_estimated`** marks times the pipeline inferred (Cargo publishes
   no year and often no time). The UI renders these as "~8:00 PM". Do not
   present inferred times as exact.
+- **Sources ruled out, and why.** Do not add these without permission:
+  - *Facebook*: automated collection is banned and there is no public event API.
+  - *Craigslist, Eventbrite*: their terms prohibit scraping. Eventbrite's API
+    works per organiser or venue ID, which is allowed but needs a key.
+  - *Meetup*: search pages are blocked by robots.txt, calendar feeds need a
+    signed link, and the API needs a paid Meetup Pro account.
+  - *CitySpark* (runs This Is Reno's calendar): has the best community data,
+    Atlantis included, but its terms forbid redisplay. They sell a feed; ask.
+  - *Atlantis, Pioneer Center, Nugget*: their own sites block bots.
+  - *visitcarsoncity.com*: robots.txt disallows its feed.
+- **Zero events from a source is a failure** unless `may_be_empty` is set.
+  Cargo redesigned its site and the old scraper reported "ok, 0 events".
+- **Etag covers the events only**, so an unchanged snapshot is not downloaded
+  again. As a result the app's "updated ... ago" shows the last *change*, not
+  the last check; the manifest's `generated_at` has the latter.
+- **`venues.yaml` overrides source coordinates.** Ticketmaster places Club
+  Underground over a mile from its street address.
+- **Visit Reno Tahoe uses 12:00 noon to mean "no time given"**, so noon there
+  is treated as estimated.
 - **`verify_snapshot.py` refuses to publish an empty snapshot.** Blanking every
   phone is worse than serving yesterday's data.
 
@@ -118,9 +142,9 @@ Otherwise copy `sources/cargo_reno.py` and register the type in `nearby/cli.py`.
   ios/Nearby/Info.plist` should be empty.
 - `ios/Nearby.xcodeproj` is generated and gitignored. Edit `project.yml`; a
   hand edit to the pbxproj is lost on the next generate.
-- GitHub disables scheduled workflows on public repos after **60 days of
-  repository inactivity**. Any commit resets it; `workflow_dispatch` is the
-  manual escape hatch.
+- GitHub disables workflows containing `schedule` after **60 days of repository
+  inactivity**, and a commit does not turn them back on. That is why the build
+  has no `schedule` and `backup-schedule.yml` is a separate file.
 - Geofences do not fire reliably in the iOS Simulator — region monitoring needs
   real cell/Wi-Fi movement. Test arrival alerts on a physical device.
 - `.gitattributes` forces `eol=lf`. This repo is authored on Windows but built

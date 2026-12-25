@@ -12,7 +12,7 @@ toward *cheap, private, and nothing to babysit*.
 ## How it works
 
 ```
-  GitHub Actions (cron, every 3h)          Your iPhone
+  GitHub Actions (every 5 min)             Your iPhone
   ┌───────────────────────────┐            ┌──────────────────────────┐
   │ Ticketmaster Discovery API│            │ downloads manifest.json  │
   │ SeatGeek Platform API     │            │  (~200 B) → etag check   │
@@ -74,16 +74,16 @@ not a round number.
 **Cost of increasing it:** payload size grows roughly with area, so 150 miles
 is ~2.2× the events. Still trivial at this scale (20 KB → ~45 KB).
 
-### Refresh cadence: every 3 hours
+### Refresh cadence: every 5 minutes
 
-GitHub Actions gives 2,000 free minutes/month on a private repo (unlimited on a
-public one). A run takes ~1 minute, so 8 runs/day ≈ 240 min/month — comfortably
-inside the free tier with room for the occasional re-run.
+GitHub's own scheduler is too unreliable for this, so a small Cloudflare Worker
+(`scheduler/`) starts each build. This relies on the repo being **public**,
+where Actions minutes are free; a private repo would exhaust its allowance in
+days. Three large calendars that need many requests refresh every 15–30 minutes
+instead, out of courtesy (`refresh_minutes` in `config.yaml`).
 
-Hourly would cost ~720 min/month and buy you almost nothing: venue calendars
-change a few times a week, not a few times an hour. The app also refreshes on
-every foreground launch, and there's a manual **Refresh now** button in
-Settings, so the cron is a floor, not a ceiling.
+The app checks when opened. iOS decides when apps may refresh in the
+background, so a closed app will not update every 5 minutes.
 
 ### Notification lookahead: 6 hours (user-adjustable, 1–12)
 
@@ -134,6 +134,10 @@ probing the actual Reno sites.
 | SeatGeek Platform | Official API, free | Reno Aces, Nevada Wolf Pack |
 | Holland Project | **Public WordPress REST API** | All-ages DIY venue — the best small-room listings in town |
 | Cargo Concert Hall | HTML (Webflow, robots-clean) | Touring rock/metal at Whitney Peak |
+| Grand Sierra, Peppermill, Crystal Bay | Their own calendars | Concerts, lounge acts, watch parties |
+| Visit Reno Tahoe | Data embedded in its events page | Casinos, theatres, bars, community events |
+| Visit Lake Tahoe, Edible Reno-Tahoe, Brewery Arts, The Discovery, Sierra Arts, Virginia City | WordPress REST API | South Shore, food, arts, family |
+| University of Nevada, Reno | Localist API | Games, recitals, talks |
 
 Two findings worth knowing:
 
@@ -145,9 +149,8 @@ Two findings worth knowing:
    JSON API. That adapter (`tribe_events.py`) is generic — point it at any
    other WordPress venue and it just works, no new code.
 
-Cargo is the only genuine HTML scraper, and it's the fragile one. It publishes
-a date with no year and often no time, so the adapter infers the year from a
-rolling window and falls back to the venue's usual 8pm doors, flagging those
+Cargo and the casino pages are scraped from HTML, so they are the fragile ones.
+When a page gives no time, the adapter assumes 8pm and flags those
 events as `start_is_estimated` so the app shows "~8:00 PM" rather than
 asserting a precision we don't have.
 
@@ -171,12 +174,9 @@ cd pipeline && python -m pytest tests -q
 
 ## Honest status
 
-- **Pipeline: verified working.** Run live against the real sites; produced 70
-  real Reno events (41 Holland Project, 35 Cargo, 6 filtered as past/out-of-range).
-  19 unit tests pass.
-- **iOS app: written but never compiled.** It was authored on Windows, where
-  no Swift toolchain or iOS SDK exists. Expect to fix a handful of compile
-  errors on first build — see the note at the top of `docs/SETUP.md`.
+- **Pipeline: verified working** against the live sites on 2026-12-25: 576
+  events without API keys. 44 unit tests pass.
+- **iOS app: compiles, but has never been run** on a simulator or device.
 - **Not yet on the App Store.** That part needs your Mac, your Apple Developer
   account, and about a week of review latency. [docs/APP_STORE.md](docs/APP_STORE.md)
   walks the whole path.

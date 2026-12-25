@@ -1,0 +1,19 @@
+name: Backup schedule
+
+# Safety net for scheduler/. Separate from the build so that GitHub's 60-day
+# inactivity rule can only ever disable this file, not the build itself.
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  start-build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run build-snapshot.yml --repo "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

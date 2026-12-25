@@ -12,23 +12,38 @@ import logging
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+from . import state
 from .dedupe import dedupe
 from .models import Event
 from .snapshot import build
+from .sources.base import cache_dir
 from .sources.cargo_reno import CargoRenoSource
+from .sources.casinos import CrystalBaySource, GrandSierraSource, PeppermillSource
+from .sources.localist import LocalistSource
 from .sources.seatgeek import SeatGeekSource
 from .sources.ticketmaster import TicketmasterSource
 from .sources.tribe_events import TribeEventsSource
+from .sources.visit_reno_tahoe import VisitRenoTahoeSource
+from .venues import VenueBook
 
 log = logging.getLogger("nearby")
 
 
-def _build_source(spec: dict[str, Any], region: dict[str, Any]):
+SIMPLE = {
+    "grand_sierra": GrandSierraSource,
+    "peppermill": PeppermillSource,
+    "crystal_bay": CrystalBaySource,
+    "visit_reno_tahoe": VisitRenoTahoeSource,
+}
+
+
+def _build_source(spec: dict[str, Any], region: dict[str, Any], venues: VenueBook):
     """Return an instantiated source, or None if it cannot run."""
     kind = spec["type"]
     center = region["center"]
@@ -55,7 +70,17 @@ def _build_source(spec: dict[str, Any], region: dict[str, Any]):
             base_url=spec["base_url"],
             default_category=spec.get("default_category", "other"),
             fallback_venue=spec.get("fallback_venue"),
+            venues=venues,
+            horizon_days=region["horizon_days"],
+            per_page=spec.get("per_page", 50),
         )
+
+    if kind == "localist":
+        return LocalistSource(name=spec["id"], base_url=spec["base_url"], venues=venues,
+                              horizon_days=region["horizon_days"])
+
+    if kind in SIMPLE:
+        return SIMPLE[kind](venues=venues, horizon_days=region["horizon_days"])
 
     if kind == "cargo_reno":
         return CargoRenoSource(
@@ -72,29 +97,21 @@ def run(config_path: Path, out_dir: Path | None = None) -> int:
     region = cfg["region"]
     specs = [s for s in cfg["sources"] if s.get("enabled", True)]
 
-    collected: list[Event] = []
-    report: list[tuple[str, str, int, float]] = []
-    attempted = failed = 0
+    venues = VenueBook(config_path.parent / "venues.yaml", cache_dir())
+    # Sources are different sites, so they can run side by side. Requests to
+    # any one site are still spaced out by the shared rate limiter.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda s: _collect(s, region, venues), specs))
+    venues.save()
 
-    for spec in specs:
-        source = _build_source(spec, region)
-        if source is None:
-            report.append((spec["id"], "skipped", 0, 0.0))
-            continue
-        attempted += 1
-        started = time.monotonic()
-        try:
-            events = list(source.fetch())
-            collected.extend(events)
-            report.append((spec["id"], "ok", len(events), time.monotonic() - started))
-            log.info("%s: %d events", spec["id"], len(events))
-        except Exception as exc:  # noqa: BLE001 - isolate one bad source
-            failed += 1
-            report.append((spec["id"], f"FAILED: {exc}", 0, time.monotonic() - started))
-            log.exception("%s: failed", spec["id"])
+    collected: list[Event] = [e for r in results for e in r.events]
+    report = [(r.id, r.status, len(r.events), r.seconds) for r in results]
+    for e in collected:
+        venues.snap(e.venue)
 
-    if attempted and failed == attempted:
-        log.error("every source failed - refusing to publish an empty snapshot")
+    attempted = [r for r in results if r.status != "skipped"]
+    if attempted and all(r.failed for r in attempted):
+        log.error("every source failed - refusing to publish")
         _print_report(report, 0, None)
         return 1
 
@@ -108,8 +125,37 @@ def run(config_path: Path, out_dir: Path | None = None) -> int:
         out_dir=target.resolve(),
         region_name=region["name"],
     )
+    state.write_health(target.resolve(), results)
     _print_report(report, len(collected), stats, merged=len(merged))
     return 0
+
+
+def _collect(spec: dict[str, Any], region: dict[str, Any], venues: VenueBook) -> state.Result:
+    """Run one source. On a failure or a suspicious zero, fall back to its last
+    good result, so a site having a bad five minutes does not empty the map."""
+    sid = spec["id"]
+    started = time.monotonic()
+    try:
+        source = _build_source(spec, region, venues)
+        if source is None:
+            return state.Result(sid, "skipped")
+        saved = state.load(sid)
+        wait = spec.get("refresh_minutes", 0)
+        if saved and wait and saved.age_minutes < wait:
+            return state.Result(sid, "ok", saved.events, fetched_at=saved.at)
+        events = list(source.fetch())
+        if events or spec.get("may_be_empty"):
+            state.save(sid, events)
+            return state.Result(sid, "ok", events, time.monotonic() - started, time.time())
+        problem = "EMPTY"
+        log.error("%s: returned no events - the site has probably changed", sid)
+    except Exception as exc:  # noqa: BLE001 - isolate one bad source
+        problem = f"FAILED: {exc}"
+        log.exception("%s: failed", sid)
+    saved = state.load(sid)
+    keep = saved if saved and saved.age_minutes < state.KEEP_MINUTES else None
+    return state.Result(sid, problem, keep.events if keep else [],
+                        time.monotonic() - started, keep.at if keep else None, failed=True)
 
 
 def _print_report(report, raw_count: int, stats, merged: int | None = None) -> None:

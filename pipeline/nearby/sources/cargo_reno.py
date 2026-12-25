@@ -1,10 +1,8 @@
 """Cargo Concert Hall (Whitney Peak Hotel, Reno) - Webflow CMS.
 
-Cargo server-renders a Webflow collection with stable class names, but the
-listing carries only "Mon D" - no year, no time - and detail pages are
-inconsistent about door times. So: infer the year from a rolling window, take
-the time from the detail page when it is published, and otherwise fall back to
-the venue's usual 8pm doors with start_is_estimated set.
+The listing gives a full date but no time; each show's page has the door and
+show times. When neither is published we fall back to the venue's usual 8pm
+doors with start_is_estimated set.
 """
 from __future__ import annotations
 
@@ -18,43 +16,28 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 
 from ..models import Event, Venue
-from .base import Source, cached_get, classify, http_get, parse_cost
+from .base import Budget, Source, cached_get, classify, http_get, parse_cost
 
 log = logging.getLogger(__name__)
 
-BASE = "https://cargoreno.com"
-LISTING = BASE + "/upcoming-events"
+BASE = "https://www.cargoreno.com"
+LISTING = BASE + "/shows"
 TZ = ZoneInfo("America/Los_Angeles")
 
 VENUE = Venue(
     name="Cargo Concert Hall",
-    lat=39.5299,
-    lon=-119.8151,
+    lat=39.527962,
+    lon=-119.81426,
     address="255 N Virginia St",
     city="Reno",
     state="NV",
 )
 
 DEFAULT_DOORS_HOUR = 20  # 8pm, Cargo's usual
-_MONTHS = {m: i for i, m in enumerate(
-    ["jan", "feb", "mar", "apr", "may", "jun",
-     "jul", "aug", "sep", "oct", "nov", "dec"], start=1)}
 # Minutes are optional: listings write both "Doors 8:00 PM" and "Doors 6 PM".
 _CLOCK = r"(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s*m\.?"
 _DOORS = re.compile(r"doors?[^.]{0,40}?" + _CLOCK, re.I)
 _SHOW = re.compile(r"show[^.]{0,40}?" + _CLOCK, re.I)
-
-
-def _infer_year(month: int, day: int, today: datetime) -> int:
-    """Pick the year that places this month/day in the next ~11 months."""
-    for year in (today.year, today.year + 1):
-        try:
-            cand = datetime(year, month, day, tzinfo=TZ)
-        except ValueError:
-            continue  # Feb 29 in a non-leap year
-        if cand.date() >= (today - timedelta(days=2)).date():
-            return year
-    return today.year
 
 
 class CargoRenoSource(Source):
@@ -68,99 +51,61 @@ class CargoRenoSource(Source):
 
     def fetch(self) -> Iterator[Event]:
         soup = BeautifulSoup(http_get(LISTING).text, "lxml")
-        today = datetime.now(TZ)
-        limit = today + timedelta(days=self.horizon_days)
-        budget = self.max_detail_fetches
-        seen: set[str] = set()
+        now = datetime.now(TZ)
+        limit = now + timedelta(days=self.horizon_days)
+        budget = Budget(self.max_detail_fetches)
 
-        for item in soup.select(".events-collection-item"):
-            name_el = item.select_one(".events-collection-item-name")
-            if not name_el:
+        for card in soup.select("a.cr26-show-card[href]"):
+            title_el = card.select_one(".cr26-show-title")
+            date_el = card.select_one(".cr26-show-date")
+            if title_el is None or date_el is None:
                 continue
-            title = name_el.get_text(" ", strip=True)
-
-            start_local = self._listing_date(item, today, title)
-            if start_local is None or start_local > limit:
+            title = title_el.get_text(" ", strip=True)
+            try:
+                day = datetime.strptime(date_el.get_text(strip=True), "%B %d, %Y")
+            except ValueError:
+                log.warning("cargo: unreadable date for %r", title)
                 continue
-
-            anchor = item if item.name == "a" else (
-                item.find_parent("a") or item.find("a"))
-            href = anchor.get("href") if anchor else None
-            url = urljoin(BASE, href) if href else LISTING
-            if url in seen:
+            start = day.replace(hour=DEFAULT_DOORS_HOUR, tzinfo=TZ)
+            if start > limit:
                 continue
-            seen.add(url)
-
-            img = item.select_one(".events-collection-item-image")
-            description: Optional[str] = None
-            pmin = pmax = None
-            free = False
-            estimated = True
-
-            if href and budget > 0:
-                budget -= 1
-                try:
-                    html = cached_get(url)
-                    description = self._description(html)
-                    pmin, pmax, free = parse_cost(description or "")
-                    hm = self._door_time(html)
-                    if hm:
-                        start_local = start_local.replace(hour=hm[0], minute=hm[1])
-                        estimated = False
-                except Exception as exc:  # noqa: BLE001 - one bad page is not fatal
-                    log.warning("cargo: detail fetch failed for %s: %s", url, exc)
-
+            url = urljoin(BASE, card["href"])
+            html = cached_get(url, ttl_seconds=86400, budget=budget)
+            text = self._text(html) if html else ""
+            hm = self._door_time(text)
+            if hm:
+                start = start.replace(hour=hm[0], minute=hm[1])
+            price = re.search(r"Price:[^|]{0,60}", text)
+            pmin, pmax, free = parse_cost(price.group(0) if price else None)
+            kind = card.select_one(".cr26-show-category")
+            img = card.select_one("img")
             yield Event(
                 source=self.name,
-                source_id=(href or title).strip("/"),
+                source_id=card["href"].strip("/"),
                 title=title,
-                start_utc=start_local.astimezone(timezone.utc),
+                start_utc=start.astimezone(timezone.utc),
                 venue=VENUE,
-                timezone="America/Los_Angeles",
-                category=classify(title, weak=[description], default="music"),
-                description=description,
+                category="nightlife" if kind and kind.get_text(strip=True) == "Dance"
+                else classify(title, default="music"),
+                description=self._description(html) if html else None,
                 url=url,
                 image_url=img.get("src") if img else None,
                 price_min=pmin,
                 price_max=pmax,
                 is_free=free,
-                start_is_estimated=estimated,
+                start_is_estimated=hm is None,
             )
 
     @staticmethod
-    def _listing_date(item, today: datetime, title: str) -> Optional[datetime]:
-        parts = [
-            el.get_text(strip=True)
-            for el in item.select(".events-collection-item-date-text")
-            if el.get_text(strip=True) not in ("", "-")
-        ]
-        month = day = None
-        for p in parts:
-            token = p.strip()
-            if month is None and token[:3].lower() in _MONTHS:
-                month = _MONTHS[token[:3].lower()]
-            elif day is None and token.isdigit():
-                day = int(token)
-        if month is None or day is None:
-            log.debug("cargo: unparseable date for %r (%s)", title, parts)
-            return None
-        return datetime(_infer_year(month, day, today), month, day,
-                        DEFAULT_DOORS_HOUR, 0, tzinfo=TZ)
+    def _text(html: str) -> str:
+        """Visible text of the show page, without site navigation or footer."""
+        text = BeautifulSoup(html, "lxml").get_text("|", strip=True)
+        return text.split("Back to shows", 1)[-1].split("Contact / Box office", 1)[0]
 
     @classmethod
-    def _door_time(cls, html: str) -> Optional[tuple[int, int]]:
-        """Prefer doors, then show time - and only trust the blurb.
-
-        Searching the whole document picks up unrelated times from the site
-        chrome (box-office hours, other listings), so we read the curated
-        description first and fall back to a doors-anchored match on the page.
-        """
-        blurb = cls._description(html) or ""
-        for pattern, text in (
-            (_DOORS, blurb),
-            (_SHOW, blurb),
-            (_DOORS, html),
-        ):
+    def _door_time(cls, text: str) -> Optional[tuple[int, int]]:
+        """Prefer doors, then show time."""
+        for pattern in (_DOORS, _SHOW):
             m = pattern.search(text)
             if m:
                 return cls._to_24h(m)

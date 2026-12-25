@@ -1,0 +1,44 @@
+# Hand-checked coordinates for the places that host most events here.
+# Used to place events whose source gives only a name, and to correct sources
+# whose coordinates are wrong. Aliases match whole names; aliases of two or more
+# words also match inside longer names ("Grand Theatre at Grand Sierra Resort").
+# Coordinates: OpenStreetMap, or the US Census geocoder where OSM had no entry.
+- {name: Grand Sierra Resort, aliases: [GSR, Grand Sierra], lat: 39.523447, lon: -119.778864, address: 2500 E 2nd St, city: Reno, state: NV}
+- {name: Atlantis Casino Resort Spa, aliases: [Atlantis Casino, Atlantis Resort, Atlantis], lat: 39.488946, lon: -119.794913, address: 3800 S Virginia St, city: Reno, state: NV}
+- {name: Peppermill Reno, aliases: [Peppermill, Peppermill Resort], lat: 39.497319, lon: -119.801587, address: 2707 S Virginia St, city: Reno, state: NV}
+- {name: Silver Legacy Resort Casino, aliases: [Silver Legacy, Laugh Factory Reno], lat: 39.530373, lon: -119.815774, address: 407 N Virginia St, city: Reno, state: NV}
+- {name: Eldorado Resort Casino, aliases: [Eldorado Casino, Eldorado Showroom, Eldorado Reno, The Row Reno], lat: 39.529186, lon: -119.814073, address: 345 N Virginia St, city: Reno, state: NV}
+- {name: Circus Circus Reno, aliases: [Circus Circus], lat: 39.531726, lon: -119.815458, address: 500 N Sierra St, city: Reno, state: NV}
+- {name: Nugget Casino Resort, aliases: [Nugget Event Center, Nugget Sparks, Sparks Nugget], lat: 39.533553, lon: -119.758234, address: 1100 Nugget Ave, city: Sparks, state: NV}
+- {name: Reno Events Center, lat: 39.530897, lon: -119.812474, address: 400 University Way, city: Reno, state: NV}
+- {name: Pioneer Center for the Performing Arts, aliases: [Pioneer Center], lat: 39.524342, lon: -119.812156, address: 100 S Virginia St, city: Reno, state: NV}
+- {name: Lawlor Events Center, aliases: [Lawlor], lat: 39.545074, lon: -119.818301, address: 1500 N Virginia St, city: Reno, state: NV}
+- {name: Mackay Stadium, lat: 39.546892, lon: -119.817398, city: Reno, state: NV}
+- {name: Joe Crowley Student Union, lat: 39.544591, lon: -119.81602, address: 1664 N Virginia St, city: Reno, state: NV}
+- {name: Cargo Concert Hall, aliases: [Cargo, Cargo Reno, Whitney Peak Hotel], lat: 39.527962, lon: -119.81426, address: 255 N Virginia St, city: Reno, state: NV}
+- {name: The Alpine, lat: 39.530572, lon: -119.809462, address: 324 E 4th St, city: Reno, state: NV}
+- {name: Cypress, aliases: [Cypress Reno], lat: 39.517266, lon: -119.809156, city: Reno, state: NV}
+- {name: The Holland Project, lat: 39.509635, lon: -119.80367, address: 140 Vesta St, city: Reno, state: NV}
+- {name: Greater Nevada Field, lat: 39.52877, lon: -119.809099, address: 250 Evans Ave, city: Reno, state: NV}
+- {name: Reno-Sparks Convention Center, lat: 39.485543, lon: -119.791269, address: 4590 S Virginia St, city: Reno, state: NV}
+- {name: National Bowling Stadium, lat: 39.529787, lon: -119.812111, address: 300 University Way, city: Reno, state: NV}
+- {name: Nevada Museum of Art, lat: 39.520828, lon: -119.813362, address: 160 W Liberty St, city: Reno, state: NV}
+- {name: National Automobile Museum, lat: 39.525861, lon: -119.808792, address: 1 Museum Dr, city: Reno, state: NV}
+- {name: The Discovery, aliases: [Terry Lee Wells Nevada Discovery Museum, Nevada Discovery Museum], lat: 39.521733, lon: -119.80896, address: 490 S Center St, city: Reno, state: NV}
+- {name: Bruka Theatre, aliases: [Bruka Theater, Bruka], lat: 39.525546, lon: -119.813006, address: 99 N Virginia St, city: Reno, state: NV}
+- {name: Reno Little Theater, aliases: [Reno Little Theatre], lat: 39.511169, lon: -119.80371, address: 147 E Pueblo St, city: Reno, state: NV}
+- {name: Reno Public Market, lat: 39.506906, lon: -119.802187, address: 299 E Plumb Ln, city: Reno, state: NV}
+- {name: Sierra Arts Gallery, aliases: [Sierra Arts Foundation], lat: 39.524612, lon: -119.81241, address: 17 S Virginia St, city: Reno, state: NV}
+- {name: Idlewild Park, lat: 39.521469, lon: -119.833456, city: Reno, state: NV}
+- {name: Wingfield Park, lat: 39.524133, lon: -119.816491, city: Reno, state: NV}
+- {name: Rancho San Rafael Regional Park, aliases: [Rancho San Rafael Park, Rancho San Rafael], lat: 39.547214, lon: -119.828968, city: Reno, state: NV}
+- {name: "Baldini's Casino", aliases: ["Baldini's Sports Casino"], lat: 39.52676, lon: -119.767344, address: 865 S Rock Blvd, city: Sparks, state: NV}
+- {name: Brewery Arts Center, lat: 39.163563, lon: -119.769816, address: 449 W King St, city: Carson City, state: NV}
+- {name: "Piper's Opera House", lat: 39.310232, lon: -119.650429, city: Virginia City, state: NV}
+- {name: Crystal Bay Casino, aliases: [Crystal Bay Club], lat: 39.227584, lon: -120.00511, address: 14 State Route 28, city: Crystal Bay, state: NV}
+- {name: Tahoe Blue Event Center, lat: 38.962941, lon: -119.938259, address: 75 US-50, city: Stateline, city_aliases: [South Lake Tahoe, Lake Tahoe], state: NV}
+- {name: "Harrah's Lake Tahoe", aliases: ["Harrah's Center Stage"], lat: 38.959342, lon: -119.941394, address: 15 US-50, city: Stateline, city_aliases: [South Lake Tahoe, Lake Tahoe], state: NV}
+- {name: "Bally's Lake Tahoe", lat: 38.961363, lon: -119.938865, address: 55 US-50, city: Stateline, city_aliases: [South Lake Tahoe, Lake Tahoe], state: NV}
+- {name: Caesars Republic Lake Tahoe, aliases: [Caesars Republic], lat: 38.960175, lon: -119.942522, address: 18 US-50, city: Stateline, city_aliases: [South Lake Tahoe, Lake Tahoe], state: NV}
+- {name: Golden Nugget Lake Tahoe, lat: 38.962303, lon: -119.941225, address: 50 US-50, city: Stateline, city_aliases: [South Lake Tahoe, Lake Tahoe], state: NV}
+- {name: Heavenly Village, lat: 38.955333, lon: -119.942664, address: 1001 Heavenly Village Way, city: South Lake Tahoe, city_aliases: [Stateline, Lake Tahoe], state: CA}

@@ -1,10 +1,10 @@
 name: Build event snapshot
 
-# Every three hours. GitHub disables scheduled runs on repos with no activity
-# for 60 days, so workflow_dispatch is the escape hatch.
+# Started every 5 minutes from outside, by scheduler/. GitHub's own cron is not
+# used here: it ran this job 3-4 times a day when asked for 8, and it disables
+# any workflow containing `schedule` after 60 days without a commit. The slower
+# backup-schedule.yml covers for the scheduler if it stops.
 on:
-  schedule:
-    - cron: "17 */3 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -25,6 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 

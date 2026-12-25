@@ -56,8 +56,11 @@ def build(
         "events": [e.to_json() for e in kept],
     }
 
-    body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    digest = hashlib.sha256(body).hexdigest()
+    # Hash the events only. Including generated_at would change the etag on
+    # every run and make every phone re-download an identical snapshot.
+    digest = hashlib.sha256(
+        json.dumps(payload["events"], separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
     payload["etag"] = digest[:32]
     body = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 

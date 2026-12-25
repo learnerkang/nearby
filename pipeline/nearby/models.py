@@ -98,6 +98,18 @@ class Event:
         """Coarse bucket for dedupe: normalized title + local calendar date."""
         return (normalize_title(self.title), self.start_utc.date().isoformat())
 
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> "Event":
+        d = dict(d)
+        d.pop("id", None)
+        start, end = d.pop("start"), d.pop("end", None)
+        return cls(
+            start_utc=datetime.fromisoformat(start.replace("Z", "+00:00")),
+            end_utc=datetime.fromisoformat(end.replace("Z", "+00:00")) if end else None,
+            venue=Venue(**d.pop("venue")),
+            **d,
+        )
+
     def to_json(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("venue")

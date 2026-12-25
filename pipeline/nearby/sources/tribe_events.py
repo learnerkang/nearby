@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from typing import Any, Iterator, Optional
 
@@ -18,7 +18,6 @@ from .base import Source, classify, http_get, parse_cost
 log = logging.getLogger(__name__)
 
 _TAG = re.compile(r"<[^>]+>")
-PER_PAGE = 50
 MAX_PAGES = 20
 
 
@@ -55,6 +54,9 @@ class TribeEventsSource(Source):
         base_url: str,
         fallback_venue: Optional[dict[str, Any]] = None,
         default_category: str = "other",
+        venues: Any = None,
+        horizon_days: int = 90,
+        per_page: int = 50,
         **cfg: Any,
     ) -> None:
         super().__init__(**cfg)
@@ -62,6 +64,9 @@ class TribeEventsSource(Source):
         self.base_url = base_url.rstrip("/")
         self.fallback_venue = fallback_venue or {}
         self.default_category = default_category
+        self.venues = venues
+        self.horizon_days = horizon_days
+        self.per_page = per_page
 
     def _at_fallback_venue(self, v: dict[str, Any]) -> bool:
         """Whether an event with no coordinates is really at the site's own venue.
@@ -82,8 +87,17 @@ class TribeEventsSource(Source):
 
     def _venue(self, raw: dict[str, Any]) -> Optional[Venue]:
         v = raw.get("venue") or {}
+        # The API returns an empty list, not null, when no venue is set.
+        if not isinstance(v, dict):
+            v = {}
         lat, lon = v.get("geo_lat"), v.get("geo_lng")
         if lat is None or lon is None:
+            if self.venues is not None:
+                placed = self.venues.resolve(
+                    v.get("venue"), v.get("address"), v.get("city"),
+                    v.get("state") or v.get("stateprovince"), v.get("zip"))
+                if placed is not None:
+                    return placed
             # Single-venue sites often omit geo on individual events, so the
             # site's own coordinates are a reasonable stand-in - but only when
             # the event is actually held there. Holland Project lists off-site
@@ -110,7 +124,7 @@ class TribeEventsSource(Source):
                 state=v.get("state") or fb.get("state"),
             )
         return Venue(
-            name=v.get("venue") or self.name,
+            name=unescape(v.get("venue") or self.name),
             lat=float(lat),
             lon=float(lon),
             address=v.get("address"),
@@ -120,10 +134,12 @@ class TribeEventsSource(Source):
 
     def fetch(self) -> Iterator[Event]:
         url = f"{self.base_url}/wp-json/tribe/events/v1/events"
+        until = datetime.now(timezone.utc) + timedelta(days=self.horizon_days)
         page = 1
         while page <= MAX_PAGES:
-            r = http_get(url, params={"per_page": PER_PAGE, "page": page,
-                                      "status": "publish"})
+            r = http_get(url, params={"per_page": self.per_page, "page": page,
+                                      "status": "publish",
+                                      "end_date": until.strftime("%Y-%m-%d")})
             data = r.json()
             items = data.get("events") or []
             if not items:
@@ -138,7 +154,16 @@ class TribeEventsSource(Source):
 
     def _parse(self, raw: dict[str, Any]) -> Optional[Event]:
         start = _utc(raw.get("utc_start_date"))
-        if start is None:
+        # All-day entries are mostly season-long promotions with no start time.
+        if start is None or raw.get("all_day"):
+            return None
+        # Some sites enter "all day" as midnight to midnight, and post notices
+        # such as "Museum Closed" as events. Neither is something to attend.
+        end = _utc(raw.get("utc_end_date"))
+        if str(raw.get("start_date", "")).endswith(" 00:00:00") and (
+                end is None or end - start >= timedelta(hours=20)):
+            return None
+        if re.search(r"\bclosed\b", raw.get("title") or "", re.I):
             return None
         venue = self._venue(raw)
         if venue is None:

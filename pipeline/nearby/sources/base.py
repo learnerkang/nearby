@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 # Identify ourselves honestly. Sites that block this deserve to block it, and
 # we would rather be blocked than pretend to be Chrome.
 USER_AGENT = (
-    "NearbyEventsBot/1.0 (+https://github.com/YOUR_GITHUB/nearby; "
+    "NearbyEventsBot/1.0 (+https://github.com/learnerkang/nearby; "
     "personal event aggregator; contact via GitHub issues)"
 )
 
@@ -35,12 +35,14 @@ class RateLimiter:
 
     def wait(self, url: str) -> None:
         host = urlparse(url).netloc
+        # Reserve a slot under the lock but sleep outside it, so sources
+        # running in parallel only ever wait for their own host.
         with self._lock:
-            prev = self._last.get(host, 0.0)
-            delay = self.min_interval - (time.monotonic() - prev)
-            if delay > 0:
-                time.sleep(delay)
-            self._last[host] = time.monotonic()
+            now = time.monotonic()
+            slot = max(now, self._last.get(host, float("-inf")) + self.min_interval)
+            self._last[host] = slot
+        if slot > now:
+            time.sleep(slot - now)
 
 
 _limiter = RateLimiter(1.0)
@@ -70,8 +72,8 @@ def http_get(
     *,
     params: Optional[dict[str, Any]] = None,
     headers: Optional[dict[str, str]] = None,
-    timeout: float = 25.0,
-    retries: int = 3,
+    timeout: float = 15.0,
+    retries: int = 2,
     check_robots: bool = True,
     session: Optional[requests.Session] = None,
 ) -> requests.Response:
@@ -83,10 +85,14 @@ def http_get(
     hdrs.update(headers or {})
 
     last: Optional[Exception] = None
-    for attempt in range(retries):
+    attempt = -1
+    while attempt + 1 < retries:
+        attempt += 1
         _limiter.wait(url)
         try:
             r = sess.get(url, params=params, headers=hdrs, timeout=timeout)
+            if r.status_code in (401, 403, 404, 410):
+                retries = attempt + 1  # a definite answer; asking again is rude
             if r.status_code == 429 or 500 <= r.status_code < 600:
                 raise requests.HTTPError(f"{r.status_code} from {url}", response=r)
             r.raise_for_status()
@@ -114,7 +120,7 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
         r"\b(art|gallery|exhibit|museum|theatre|theater|ballet|opera|film|cinema|"
         r"screening|poetry|reading|craft|workshop|darkroom|printmaking)\b", re.I)),
     ("food", re.compile(r"\b(food|beer|brew|wine|tasting|dinner|brunch|cook[- ]?off|farmers market|rib)\b", re.I)),
-    ("outdoors", re.compile(r"\b(hike|hiking|trail|ski|snowboard|bike|kayak|paddle|climb|camp|lake)\b", re.I)),
+    ("outdoors", re.compile(r"\b(hike|hiking|trail|ski|snowboard|bike|kayak|paddle|climb|camp)\b", re.I)),
     ("family", re.compile(r"\b(kids|family|children|storytime|all ages craft|petting)\b", re.I)),
     ("community", re.compile(r"\b(meeting|volunteer|fundrais|benefit|town hall|clean[- ]?up|swap|market)\b", re.I)),
 ]
@@ -164,21 +170,48 @@ _CACHE_DIR = pathlib.Path(
 ).expanduser().resolve()
 
 
+def cache_dir() -> pathlib.Path:
+    return _CACHE_DIR
+
+
 def _cache_path(url: str) -> pathlib.Path:
     """Short, flat cache filenames. 16 hex chars is ample for this keyspace."""
     return _CACHE_DIR / (hashlib.sha1(url.encode("utf-8")).hexdigest()[:16] + ".html")
 
 
-def cached_get(url: str, *, ttl_seconds: int = 6 * 3600, **kw: Any) -> str:
+class Budget:
+    """How many uncached detail pages one source may fetch in one run."""
+
+    def __init__(self, count: int) -> None:
+        self.left = count
+
+    def take(self) -> bool:
+        if self.left <= 0:
+            return False
+        self.left -= 1
+        return True
+
+
+def cached_get(url: str, *, ttl_seconds: int = 6 * 3600,
+               budget: Optional[Budget] = None, **kw: Any) -> Optional[str]:
     """GET with an on-disk body cache.
 
-    Venue detail pages rarely change, and this keeps a 3-hourly cron from
-    hammering small sites that are somebody's side project.
+    Venue detail pages rarely change, and this keeps a 5-minute refresh from
+    hammering small sites that are somebody's side project. Once `budget` is
+    spent, or if the page cannot be fetched, an expired copy is returned if
+    there is one, else None; later runs catch up.
     """
     path = _cache_path(url)
-    if path.exists() and (time.time() - path.stat().st_mtime) < ttl_seconds:
-        return path.read_text(encoding="utf-8", errors="replace")
-    text = http_get(url, **kw).text
+    old = path.read_text(encoding="utf-8", errors="replace") if path.exists() else None
+    if old is not None and (time.time() - path.stat().st_mtime) < ttl_seconds:
+        return old
+    if budget is not None and not budget.take():
+        return old
+    try:
+        text = http_get(url, **kw).text
+    except Exception as exc:  # noqa: BLE001 - one bad page is not fatal
+        log.warning("detail page failed: %s: %s", url, exc)
+        return old
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", errors="replace")
     return text
