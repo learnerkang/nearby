@@ -18,10 +18,11 @@ Built for a small friend group. Read `README.md` for the full rationale.
 - **The pipeline is live in production again** (2026-12-25): 789 events
   published, 44 tests passing. It had been stopped since 2026-11-07, when
   GitHub disabled the workflow after 60 days without a commit.
-- **The 5-minute trigger needs a one-time setup** by the owner:
-  `scheduler/setup.ps1`. It is working if `gh run list` shows a
-  `workflow_dispatch` build every 5 minutes; otherwise builds come from the
-  hourly backup only.
+- **The 5-minute trigger is live** (since 2026-12-25): the `nearby-scheduler`
+  Worker in the owner's Cloudflare account. It is working if `gh run list` shows
+  a `workflow_dispatch` build every 5 minutes; otherwise builds come from the
+  hourly backup. **Its GitHub token expires 2027-12-25**; to replace it, see
+  `scheduler/README.md`.
 - `TICKETMASTER_API_KEY` is set as a repo secret and works. SeatGeek returned
   nothing in the last production snapshot, so its key is probably missing.
 - `health.json`, published beside the snapshot, shows which sources are broken.
