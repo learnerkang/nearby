@@ -3,7 +3,8 @@
 Starts the event build every 5 minutes, because GitHub's own scheduler is too
 unreliable for that. It does nothing else and holds no event data.
 
-One-time setup, with a free Cloudflare account:
+On Windows, `powershell -ExecutionPolicy Bypass -File setup.ps1` walks through all of
+this. By hand, with a free Cloudflare account:
 
 1. On GitHub, create a **fine-grained** personal access token limited to the
    `nearby` repository, with one permission: **Actions: Read and write**.

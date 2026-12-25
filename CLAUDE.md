@@ -15,11 +15,13 @@ Built for a small friend group. Read `README.md` for the full rationale.
 - **Current focus (2026-12-25): event data first, then presentation.** Goal:
   every event at the main venues, small businesses and privately organised
   ones, refreshed every 5 minutes.
-- **The pipeline was widened on branch `broader-event-coverage`** and run
-  against the live sites: 576 events without any API keys, 44 tests passing.
-- **Production stopped on 2026-11-07.** GitHub disabled the workflow after 60
-  days without a commit. To resume: merge the branch, re-enable the workflow
-  (`gh workflow enable build-snapshot.yml`), then set up `scheduler/`.
+- **The pipeline is live in production again** (2026-12-25): 789 events
+  published, 44 tests passing. It had been stopped since 2026-11-07, when
+  GitHub disabled the workflow after 60 days without a commit.
+- **The 5-minute trigger needs a one-time setup** by the owner:
+  `scheduler/setup.ps1`. It is working if `gh run list` shows a
+  `workflow_dispatch` build every 5 minutes; otherwise builds come from the
+  hourly backup only.
 - `TICKETMASTER_API_KEY` is set as a repo secret and works. SeatGeek returned
   nothing in the last production snapshot, so its key is probably missing.
 - `health.json`, published beside the snapshot, shows which sources are broken.
