@@ -30,7 +30,7 @@ toward *cheap, private, and nothing to babysit*.
 ```
 
 **There is no server.** No database to run, no push notification service, no
-API keys in the app, nothing to pay for. A GitHub Actions cron builds a static
+API keys in the app, nothing to pay for. A GitHub Actions job builds a static
 JSON file; the app downloads it and does everything else on-device.
 
 The single most important consequence: **your location never leaves your
@@ -48,7 +48,8 @@ the App Review conversation about background location much easier.
 | `pipeline/nearby/sources/` | One adapter per source. Add new venues here. |
 | `pipeline/config.yaml` | Region, radius, horizon, which sources are on. |
 | `ios/` | SwiftUI app (iOS 17+). |
-| `.github/workflows/` | The 3-hourly build-and-publish cron. |
+| `.github/workflows/` | The build-and-publish job, and its hourly backup trigger. |
+| `scheduler/` | Starts the build every 5 minutes. |
 | `docs/SETUP.md` | Getting it running, start to finish. |
 | `docs/APP_STORE.md` | Submission, review notes, likely rejection reasons. |
 

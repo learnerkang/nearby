@@ -91,7 +91,7 @@ https://YOUR_USERNAME.github.io/nearby/events.json
 ```
 
 The manifest should show a recent `generated_at` and a non-zero `count`. From
-here on it rebuilds every 3 hours on its own.
+here on it rebuilds hourly at best; set up `scheduler/` for every 5 minutes.
 
 ---
 
