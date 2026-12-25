@@ -8,7 +8,9 @@ this. By hand, with a free Cloudflare account:
 
 1. On GitHub, create a **fine-grained** personal access token limited to the
    `nearby` repository, with one permission: **Actions: Read and write**.
-2. In this folder:
+2. Open **Workers & Pages** in the Cloudflare dashboard once. That creates the
+   `workers.dev` subdomain, and `deploy` cannot set the timer without it.
+3. In this folder:
 
    ```bash
    npx wrangler login

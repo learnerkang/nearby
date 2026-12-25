@@ -14,7 +14,9 @@ npx.cmd --yes $wrangler login --scopes account:read user:read workers_scripts:wr
 if ($LASTEXITCODE -ne 0) { Stop-Setup 'Cloudflare sign-in did not finish. Run this script again.' }
 
 Write-Host "`nSTEP 2 of 3: install the trigger" -ForegroundColor Cyan
-Write-Host 'If it asks for a workers.dev subdomain, say yes and pick any name.'
+Write-Host 'The Workers page is opening. Cloudflare needs you to visit it once before timers work.'
+Start-Process 'https://dash.cloudflare.com/?to=/:account/workers-and-pages'
+Read-Host 'Press Enter here once that page has loaded'
 npx.cmd --yes $wrangler deploy
 if ($LASTEXITCODE -ne 0) { Stop-Setup 'The install failed. The message above says why.' }
 

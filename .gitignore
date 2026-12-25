@@ -20,3 +20,6 @@ ios/Nearby.xcodeproj/
 *.p8
 *.p12
 *.mobileprovision
+
+# Cloudflare tool cache (holds account details)
+.wrangler/
