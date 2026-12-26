@@ -23,3 +23,20 @@ def test_parse_cost():
     assert parse_cost("no cover") == (0.0, 0.0, True)
     assert parse_cost(None) == (None, None, False)
     assert parse_cost("donations welcome") == (None, None, False)
+
+
+def test_words_that_used_to_mislead():
+    # "race" made RuPaul a sport; a description mentioning one did the same.
+    assert classify("RuPaul's Drag Race Werq The World Tour") == "nightlife"
+    assert classify("Dueling Pianos at Caesars", weak=["a race to the finish"]) == "nightlife"
+    assert classify("Riverside Farmers Market", weak=["local art"]) == "food"
+    assert classify("Knife Skills Workshop") == "food"
+    assert classify("Snowshoe Cocktail Race") == "sports"
+
+
+def test_title_tails_are_dropped():
+    from nearby.models import clean_title
+    assert clean_title("Stomp | Official Caesars Ticket + Hotel Packages") == "Stomp"
+    assert clean_title("Paint & Sip | Moon Sliver | Fridays | January 1st 2027") == "Paint & Sip | Moon Sliver"
+    assert clean_title("Watercolor | Saturday | January 30th 2027") == "Watercolor"
+    assert clean_title("Trivia | Every Tuesday") == "Trivia | Every Tuesday"

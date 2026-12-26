@@ -32,6 +32,21 @@ _TITLE_JUNK = re.compile(
 )
 
 
+# Selling points and dates that some calendars append to the name.
+_TITLE_TAIL = re.compile(
+    r"\s*\|\s*(?:official\b.*\bticket \+ hotel.*|"
+    r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?\s*\|\s*)?"
+    r"(?:january|february|march|april|may|june|july|august|september|october|"
+    r"november|december) \d{1,2}(?:st|nd|rd|th)?,? \d{4})\s*$",
+    re.I,
+)
+
+
+def clean_title(title: str) -> str:
+    """'Stomp | Official Ticket + Hotel Packages' -> 'Stomp'."""
+    return _TITLE_TAIL.sub("", title).strip() or title
+
+
 def normalize_title(title: str) -> str:
     """Aggressively flatten a title so the same show from two sources collides."""
     t = title.lower()
@@ -81,6 +96,7 @@ class Event:
     also_seen_in: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        self.title = clean_title(self.title)
         if self.category not in CATEGORIES:
             self.category = "other"
         if self.start_utc.tzinfo is None:

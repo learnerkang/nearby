@@ -11,7 +11,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator, Optional
 
-from ..models import Event, Venue
+from ..models import Event, Venue, clean_title, normalize_title
 from .base import Source, classify, http_get
 
 log = logging.getLogger(__name__)
@@ -108,6 +108,10 @@ class TicketmasterSource(Source):
         segment = ((classes[0].get("segment") or {}).get("name") or "").lower()
         genre = (classes[0].get("genre") or {}).get("name") or ""
         title = raw.get("name") or "Untitled"
+        # "South Shore Room | Official ... Hotel Packages" sells rooms, not a show.
+        if normalize_title(clean_title(title)) in normalize_title(venue.name):
+            if clean_title(title) != title:
+                return None
         category = SEGMENT_TO_CATEGORY.get(segment) or classify(
             title, genre, default="other")
         # Ticketmaster files comedy under Arts & Theatre; only the genre
@@ -121,10 +125,12 @@ class TicketmasterSource(Source):
         pmax = max((p.get("max") for p in prices if p.get("max") is not None),
                    default=None)
 
+        # The smallest image that still fills a phone's width. The originals
+        # run to 2.5 MB each; if all are small, take the biggest.
         images = sorted(
             (i for i in raw.get("images") or [] if i.get("url")),
-            key=lambda i: i.get("width") or 0,
-            reverse=True,
+            key=lambda i: ((i.get("width") or 0) < 1000,
+                           abs((i.get("width") or 0) - 1000)),
         )
         performers = [
             a.get("name")

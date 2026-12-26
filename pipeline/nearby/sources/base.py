@@ -111,11 +111,12 @@ _RULES: list[tuple[str, re.Pattern[str]]] = [
     ("comedy", re.compile(r"\b(comedy|comedian|stand[- ]?up|improv|open mic)\b", re.I)),
     ("sports", re.compile(
         r"\b(aces|wolf pack|baseball|basketball|football|hockey|soccer|volleyball|"
-        r"rodeo|ufc|mma|boxing|wrestling|marathon|5k|10k|race|tournament|golf)\b", re.I)),
-    ("nightlife", re.compile(r"\b(dj|club night|rave|after ?party|drag|burlesque|karaoke|edm|house night)\b", re.I)),
+        r"rodeo|ufc|mma|boxing|wrestling|marathon|5k|10k|(?<!drag )race|tournament|golf)\b", re.I)),
+    ("nightlife", re.compile(r"\b(dj|club night|rave|after ?party|drag|burlesque|karaoke|edm|house night|dueling pianos)\b", re.I)),
     ("music", re.compile(
         r"\b(concert|live music|band|tour|acoustic|jazz|blues|punk|metal|hip[- ]?hop|"
         r"orchestra|symphony|choir|festival|show w/|presents)\b", re.I)),
+    ("food", re.compile(r"\b(farmers market|culinary|knife skills|cooking|baking|sourdough|pizza)\b", re.I)),
     ("arts", re.compile(
         r"\b(art|gallery|exhibit|museum|theatre|theater|ballet|opera|film|cinema|"
         r"screening|poetry|reading|craft|workshop|darkroom|printmaking)\b", re.I)),
