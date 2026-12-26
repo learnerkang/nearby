@@ -10,11 +10,13 @@ Built for a small friend group. Read `README.md` for the full rationale.
   clean build, no warnings. It had been authored on Windows and never seen a
   compiler; exactly one real error surfaced, plus one latent Swift 6 problem.
   Both are described under "Decisions" below.
-- **It has still never been run** on a simulator or a device. Compiling is not
-  launching, and the interesting failures left are runtime ones.
-- **Current focus (2026-12-25): event data first, then presentation.** Goal:
-  every event at the main venues, small businesses and privately organised
-  ones, refreshed every 5 minutes.
+- **It runs on the simulator** (first time 2026-12-25), on a Mac that GitHub
+  provides: `.github/workflows/ios.yml`. Every push that touches `ios/` builds
+  it, runs the tests, and attaches a picture of each screen (`gh run download
+  -n screens-macos-26`). That is how to check UI work from Windows. **It has
+  not been on a real iPhone**, so arrival alerts are still untested.
+- **Event data and its presentation were both reworked on 2026-12-25.** See
+  "How events are presented" below before changing either screen.
 - **The pipeline is live in production again** (2026-12-25): 789 events
   published, 44 tests passing. It had been stopped since 2026-11-07, when
   GitHub disabled the workflow after 60 days without a commit.
@@ -57,7 +59,7 @@ false and must be accompanied by updating them.**
 cd pipeline
 pip install -r requirements.txt
 python -m nearby.cli              # build snapshot into ../site/
-python -m pytest tests -q         # 44 tests
+python -m pytest tests -q         # 49 tests
 python verify_snapshot.py ../site/events.json
 ```
 
@@ -120,6 +122,23 @@ brew install xcodegen && cd ios && xcodegen generate && open Nearby.xcodeproj
   is treated as estimated.
 - **`verify_snapshot.py` refuses to publish an empty snapshot.** Blanking every
   phone is worse than serving yesterday's data.
+
+## How events are presented
+
+The rules live in `ios/Nearby/Browse/Browse.swift` as pure functions, tested in
+`ios/NearbyTests`. They exist because of what the real feed looks like:
+
+- **One row per show, not per date.** 790 events were 395 shows; one magician
+  had 48 rows. A row is the next date plus "+47 more dates".
+- **One pin per venue, clustered by zoom.** 790 events sat on 82 spots, up to
+  108 on one, so only the top pin could be tapped.
+- **A listing over 18 hours long is a run** (`Event.isRun`), such as "Dec 5 - 31".
+  It is never "on now" after its opening and never sets off an arrival alert,
+  because the source gives no nightly times.
+- **The default radius is 50 miles.** 25 left out South Lake Tahoe, which is
+  about half the feed.
+- **Outside the region, radius and distances are ignored** (`Browse.origin`), so
+  someone browsing from elsewhere, App Review included, still sees events.
 
 ## Adding a venue
 

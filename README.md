@@ -48,7 +48,7 @@ the App Review conversation about background location much easier.
 | `pipeline/nearby/sources/` | One adapter per source. Add new venues here. |
 | `pipeline/config.yaml` | Region, radius, horizon, which sources are on. |
 | `ios/` | SwiftUI app (iOS 17+). |
-| `.github/workflows/` | The build-and-publish job, and its hourly backup trigger. |
+| `.github/workflows/` | The build-and-publish job, its hourly backup trigger, and the iOS build and tests. |
 | `scheduler/` | Starts the build every 5 minutes. |
 | `docs/SETUP.md` | Getting it running, start to finish. |
 | `docs/APP_STORE.md` | Submission, review notes, likely rejection reasons. |
@@ -176,8 +176,9 @@ cd pipeline && python -m pytest tests -q
 ## Honest status
 
 - **Pipeline: verified working** against the live sites on 2026-12-25: 576
-  events without API keys. 44 unit tests pass.
-- **iOS app: compiles, but has never been run** on a simulator or device.
+  events without API keys. 49 unit tests pass.
+- **iOS app: runs on the simulator**, where GitHub builds and tests every change.
+  It has not been on a real iPhone yet, so arrival alerts are untested.
 - **Not yet on the App Store.** That part needs your Mac, your Apple Developer
   account, and about a week of review latency. [docs/APP_STORE.md](docs/APP_STORE.md)
   walks the whole path.
