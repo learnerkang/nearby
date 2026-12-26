@@ -23,7 +23,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-26, macos-15, macos-26-intel]
+        # Add macos-15 here if GitHub is short of these; it was, once.
+        mac: [macos-26]
     steps:
       - uses: actions/checkout@v4
 

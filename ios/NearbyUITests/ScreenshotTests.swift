@@ -7,6 +7,15 @@ final class ScreenshotTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    override func tearDown() {
+        if testRun?.hasSucceeded == false { snap("failed-" + name.filter(\.isLetter)) }
+    }
+
+    /// A list's first cell can be its heading, so go by identifier.
+    private var firstEvent: XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "event").firstMatch
+    }
+
     private func snap(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
@@ -55,16 +64,23 @@ final class ScreenshotTests: XCTestCase {
         if !search.waitForExistence(timeout: 3) { app.swipeDown() }
         search.tap()
         search.typeText("magic")
-        XCTAssertTrue(app.cells.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(firstEvent.waitForExistence(timeout: 10))
         settle()
         snap("05-search")
-        app.cells.firstMatch.tap()
+        firstEvent.tap()
         XCTAssertTrue(app.buttons["Directions"].waitForExistence(timeout: 10))
         settle()
         snap("06-detail")
         app.swipeUp()
         settle(1)
         snap("07-detail-scrolled")
+    }
+
+    func test2OpensFromList() {
+        launchPastOnboarding()
+        XCTAssertTrue(firstEvent.waitForExistence(timeout: 10))
+        firstEvent.tap()
+        XCTAssertTrue(app.buttons["Directions"].waitForExistence(timeout: 10), "row did not open")
     }
 
     func test3MapPinsOpen() {
@@ -87,11 +103,12 @@ final class ScreenshotTests: XCTestCase {
     }
 
     func test4DarkAndLargeText() {
+        launchPastOnboarding()
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }
-        launchPastOnboarding()
         settle()
         snap("10-dark")
+        XCUIDevice.shared.appearance = .light
         app.terminate()
         launchPastOnboarding(["-UIPreferredContentSizeCategoryName",
                               "UICTContentSizeCategoryAccessibilityL"])

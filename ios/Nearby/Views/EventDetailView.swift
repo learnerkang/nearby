@@ -4,6 +4,8 @@ import SwiftUI
 
 struct EventDetailView: View {
     let event: Event
+    /// Smaller in the map's half-height sheet, so the title and time still show.
+    var posterHeight: CGFloat = 230
 
     @EnvironmentObject private var store: EventStore
     @EnvironmentObject private var locationManager: LocationManager
@@ -17,7 +19,7 @@ struct EventDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
                 if event.imageURL != nil {
                     PosterImage(event: event, maxPixels: 1200, symbolSize: 44)
-                        .frame(height: 230)
+                        .frame(height: posterHeight)
                 }
                 VStack(alignment: .leading, spacing: 20) {
                     header

@@ -8,6 +8,9 @@ struct EventRow: View {
     /// Off under a day heading, where the day would only repeat it.
     var showsDay = false
 
+    /// Large text needs the room more than it needs tidy one-line rows.
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     private var event: Event { listing.event }
     private var isNow: Bool { event.isHappeningNow(asOf: now) }
 
@@ -26,16 +29,16 @@ struct EventRow: View {
                 }
                 Text(event.title)
                     .font(.headline)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 Text(event.venue.name)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 if !details.isEmpty {
                     Text(details)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
             }
         }

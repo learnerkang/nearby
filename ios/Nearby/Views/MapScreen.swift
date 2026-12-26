@@ -143,7 +143,7 @@ struct VenueSheet: View {
         NavigationStack {
             Group {
                 if venue.listings.count == 1 {
-                    EventDetailView(event: venue.listings[0].event)
+                    EventDetailView(event: venue.listings[0].event, posterHeight: 120)
                 } else {
                     List(venue.listings) { listing in
                         NavigationLink(value: listing.event) {

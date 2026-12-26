@@ -60,6 +60,7 @@ struct ListScreen: View {
                         NavigationLink(value: listing.event) {
                             EventRow(listing: listing, origin: origin, now: now)
                         }
+                        .accessibilityIdentifier("event")
                     }
                 }
             }
