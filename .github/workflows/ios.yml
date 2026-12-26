@@ -18,17 +18,19 @@ concurrency:
 
 jobs:
   test:
-    runs-on: macos-26
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        suite: [NearbyTests, NearbyUITests]
+        mac: [macos-26, macos-15, macos-26-intel]
     steps:
       - uses: actions/checkout@v4
 
       - name: Generate the project
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
           sudo systemsetup -settimezone America/Los_Angeles > /dev/null 2>&1 || true
           brew install xcodegen
           cd ios && xcodegen generate
@@ -47,12 +49,12 @@ jobs:
         run: |
           set -o pipefail
           xcodebuild test -project ios/Nearby.xcodeproj -scheme Nearby \
-            -destination "id=$UDID" -only-testing:${{ matrix.suite }} \
+            -destination "id=$UDID" \
             -parallel-testing-enabled NO -resultBundlePath result.xcresult \
             | xcbeautify --renderer github-actions
 
       - name: Collect screenshots
-        if: always() && matrix.suite == 'NearbyUITests'
+        if: always()
         run: |
           xcrun xcresulttool export attachments --path result.xcresult --output-path raw
           mkdir -p screens
@@ -63,8 +65,8 @@ jobs:
           ls screens
 
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.suite == 'NearbyUITests'
+        if: always()
         with:
-          name: screens
+          name: screens-${{ matrix.mac }}
           path: screens
           retention-days: 14
