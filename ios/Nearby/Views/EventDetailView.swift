@@ -5,148 +5,187 @@ import SwiftUI
 struct EventDetailView: View {
     let event: Event
 
+    @EnvironmentObject private var store: EventStore
     @EnvironmentObject private var locationManager: LocationManager
     @Environment(\.openURL) private var openURL
+    @State private var showsAllDates = false
+
+    private static let datesShownFirst = 4
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                poster
-                header
-                Divider()
-                venueBlock
-                if let description = event.description, !description.isEmpty {
-                    Text(description)
-                        .font(.callout)
+            VStack(alignment: .leading, spacing: 20) {
+                if event.imageURL != nil {
+                    PosterImage(event: event, maxPixels: 1200, symbolSize: 44)
+                        .frame(height: 230)
+                }
+                VStack(alignment: .leading, spacing: 20) {
+                    header
+                    facts
+                    if let description = event.description, !description.isEmpty {
+                        block("About") { Text(description).foregroundStyle(.secondary) }
+                    }
+                    if !lineup.isEmpty {
+                        block("Line-up") {
+                            Text(lineup.joined(separator: ", ")).foregroundStyle(.secondary)
+                        }
+                    }
+                    moreDates
+                    Text("Listed by \(event.sourceLabel)")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                if !event.performers.isEmpty {
-                    lineup
-                }
-                actions
-                sourceFootnote
+                .padding(.horizontal)
             }
-            .padding()
+            .padding(.top, event.imageURL == nil ? 16 : 0)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle(event.venue.name)
+        .safeAreaInset(edge: .bottom, spacing: 0) { actions }
         .navigationBarTitleDisplayMode(.inline)
-    }
-
-    @ViewBuilder
-    private var poster: some View {
-        if let url = event.imageURL {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().aspectRatio(contentMode: .fill)
-                case .empty:
-                    Rectangle().fill(.quaternary).overlay(ProgressView())
-                case .failure:
-                    // A dead poster URL should not leave a broken-image hole.
-                    EmptyView()
-                @unknown default:
-                    EmptyView()
+        .toolbar {
+            if let url = event.url {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ShareLink(item: url, subject: Text(event.title), message: Text(shareText))
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 200)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Label(event.category.label, systemImage: event.category.symbolName)
-                    .font(.caption.weight(.medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(event.category.tint)
-                if event.isHappeningNow() {
-                    Text("ON NOW")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.red, in: Capsule())
+                if event.isHappeningNow() { NowBadge() }
+            }
+            Text(event.title).font(.title2.bold())
+        }
+    }
+
+    // MARK: When, where, how much
+
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if event.isRun {
+                // The listing gives only opening and closing dates.
+                fact("calendar", Formatters.when(event), "Check the event page for show times")
+            } else {
+                fact("calendar", Formatters.fullDate(event.start),
+                     Formatters.hours(event)
+                        // Be honest about precision rather than inventing a time.
+                        + (event.startIsEstimated ? " (approximate)" : ""))
+            }
+            fact("mappin.and.ellipse", event.venue.name, whereDetail)
+            if let price = event.priceLabel { fact("ticket", price, nil) }
+        }
+    }
+
+    private var whereDetail: String? {
+        var parts = [event.venue.shortAddress].filter { !$0.isEmpty }
+        if let origin = Browse.origin(for: locationManager.currentLocation) {
+            parts.append(Formatters.distance(event.distance(from: origin)))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func fact(_ symbol: String, _ title: String, _ detail: String?) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .foregroundStyle(.tint)
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.body.weight(.semibold))
+                if let detail {
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 }
             }
+        }
+        .accessibilityElement(children: .combine)
+    }
 
-            Text(event.title)
-                .font(.title2.bold())
+    // MARK: Extra
 
-            Text(Formatters.dayAndTime(event))
-                .font(.subheadline)
+    /// A line-up that only repeats the title is not worth a heading.
+    private var lineup: [String] {
+        event.performers.count == 1 && event.title.localizedCaseInsensitiveContains(event.performers[0])
+            ? [] : event.performers
+    }
 
-            if event.startIsEstimated {
-                // Be honest about precision rather than inventing a door time.
-                Label("Start time is approximate", systemImage: "clock.badge.questionmark")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let price = event.priceLabel {
-                Text(price)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(event.isFree ? .green : .primary)
+    @ViewBuilder
+    private var moreDates: some View {
+        let dates = Browse.otherDates(of: event, in: store.events)
+        if !dates.isEmpty {
+            block("Other dates") {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(showsAllDates ? dates : Array(dates.prefix(Self.datesShownFirst))) { date in
+                        NavigationLink(value: date) {
+                            HStack {
+                                Text(date.isRun ? Formatters.when(date) : Formatters.fullDate(date.start))
+                                Spacer()
+                                if !date.isRun {
+                                    Text(Formatters.time(date.start, estimated: date.startIsEstimated))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Image(systemName: "chevron.right")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.vertical, 11)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider()
+                    }
+                    if !showsAllDates && dates.count > Self.datesShownFirst {
+                        Button("Show all \(dates.count) dates") { showsAllDates = true }
+                            .padding(.vertical, 11)
+                    }
+                }
             }
         }
     }
 
-    private var venueBlock: some View {
+    private func block(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(event.venue.name).font(.headline)
-            if !event.venue.shortAddress.isEmpty {
-                Text(event.venue.shortAddress)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-            if let location = locationManager.currentLocation {
-                Text("\(Formatters.distance(event.distance(from: location))) away")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            Text(title).font(.headline)
+            content()
         }
     }
 
-    private var lineup: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Line-up").font(.headline)
-            Text(event.performers.joined(separator: ", "))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-        }
-    }
+    // MARK: Actions
 
     private var actions: some View {
-        VStack(spacing: 10) {
+        HStack(spacing: 10) {
             if let url = event.url {
-                Button {
-                    openURL(url)
-                } label: {
-                    Label("Tickets & details", systemImage: "ticket")
+                Button { openURL(url) } label: {
+                    Label(event.sellsTickets ? "Get tickets" : "Event page",
+                          systemImage: event.sellsTickets ? "ticket" : "safari")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
             }
-
-            Button {
-                openInMaps()
-            } label: {
+            Button(action: openInMaps) {
                 Label("Directions", systemImage: "arrow.triangle.turn.up.right.circle")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)
         }
-        .padding(.top, 4)
+        .controlSize(.large)
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
 
-    private var sourceFootnote: some View {
-        Text("Listed by \(event.source.replacingOccurrences(of: "_", with: " "))")
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
+    private var shareText: String {
+        let when = event.isRun ? Formatters.when(event)
+                               : "\(Formatters.fullDate(event.start)), \(Formatters.hours(event))"
+        return "\(event.title)\n\(when)\n\(event.venue.name)"
     }
 
     private func openInMaps() {
-        let placemark = MKPlacemark(coordinate: event.coordinate)
-        let item = MKMapItem(placemark: placemark)
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: event.coordinate))
         item.name = event.venue.name
         item.openInMaps(launchOptions: [
             MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving

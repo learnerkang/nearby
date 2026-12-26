@@ -9,16 +9,16 @@ struct RootView: View {
     @EnvironmentObject private var router: NotificationRouter
 
     @AppStorage("onboarding.complete") private var onboardingComplete = false
-    @State private var selectedTab = Tab.tonight
+    @State private var selectedTab = Tab.events
     @State private var deepLinkedEvent: Event?
 
-    enum Tab: Hashable { case tonight, map, settings }
+    enum Tab: Hashable { case events, map, settings }
 
     var body: some View {
         TabView(selection: $selectedTab) {
             ListScreen()
-                .tabItem { Label("Tonight", systemImage: "list.bullet") }
-                .tag(Tab.tonight)
+                .tabItem { Label("Events", systemImage: "list.bullet") }
+                .tag(Tab.events)
 
             MapScreen()
                 .tabItem { Label("Map", systemImage: "map") }
@@ -32,7 +32,10 @@ struct RootView: View {
             OnboardingView { onboardingComplete = true }
         }
         .sheet(item: $deepLinkedEvent) { event in
-            NavigationStack { EventDetailView(event: event) }
+            NavigationStack {
+                EventDetailView(event: event)
+                    .navigationDestination(for: Event.self) { EventDetailView(event: $0) }
+            }
         }
         // A tapped notification should land on the event it was about.
         .onChange(of: router.pendingEventID) { _, id in

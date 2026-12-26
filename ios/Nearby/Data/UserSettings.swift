@@ -14,7 +14,7 @@ final class UserSettings: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.arrivalAlertsEnabled = defaults.object(forKey: Keys.arrivalAlerts) as? Bool ?? true
-        self.browseRadiusMiles = defaults.object(forKey: Keys.radius) as? Double ?? 25
+        self.browseRadiusMiles = defaults.object(forKey: Keys.radius) as? Double ?? 50
         self.lookaheadHours = defaults.object(forKey: Keys.lookahead) as? Double ?? 6
         self.quietHoursEnabled = defaults.object(forKey: Keys.quietEnabled) as? Bool ?? true
         self.quietStartHour = defaults.object(forKey: Keys.quietStart) as? Int ?? 23

@@ -5,43 +5,45 @@ struct ListScreen: View {
     @EnvironmentObject private var store: EventStore
     @EnvironmentObject private var settings: UserSettings
     @EnvironmentObject private var locationManager: LocationManager
+    @EnvironmentObject private var filter: BrowseFilter
 
     @State private var now = Date.now
+    @State private var query = ""
 
-    private var location: CLLocation? { locationManager.currentLocation }
-
-    private var events: [Event] {
-        store.visibleEvents(from: location, settings: settings, now: now)
-    }
-
-    private var onNow: [Event] { events.filter { $0.isHappeningNow(asOf: now) } }
-
-    private var soon: [Event] {
-        events.filter {
-            !$0.isHappeningNow(asOf: now)
-                && $0.start <= now.addingTimeInterval(AppConfig.notificationLookahead)
-        }
-    }
-
-    private var later: [Event] {
-        let cutoff = now.addingTimeInterval(AppConfig.notificationLookahead)
-        return events.filter { $0.start > cutoff }
-    }
+    private var origin: CLLocation? { Browse.origin(for: locationManager.currentLocation) }
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
+        let events = store.visibleEvents(from: locationManager.currentLocation,
+                                         settings: settings, now: now)
+        let inRange = Browse.listings(events, when: filter.when, now: now)
+        let shown = isSearching ? Browse.search(events, for: query, now: now)
+                                : inRange.matching(filter.category)
+
         NavigationStack {
             Group {
-                if events.isEmpty {
-                    emptyState
+                if !shown.isEmpty {
+                    list(shown)
+                } else if isSearching {
+                    ContentUnavailableView.search(text: query)
                 } else {
-                    list
+                    emptyState(hasEvents: !events.isEmpty)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !isSearching {
+                    FilterBar(categories: inRange.categories(keeping: filter.category))
                 }
             }
             .navigationTitle("Nearby")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { CategoryFilterMenu() }
-            }
-            .refreshable { await store.refresh(force: true) }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { RadiusMenu() } }
+            .searchable(text: $query, prompt: "Shows, venues, towns")
+            // Declared once for the whole stack. Attaching this inside the row
+            // builder would re-register it for every visible row, which SwiftUI
+            // warns about and which makes the destination non-deterministic.
+            .navigationDestination(for: Event.self) { EventDetailView(event: $0) }
             // Section membership is time-dependent, so re-evaluate on a timer
             // rather than letting "On now" go stale while the app sits open.
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) {
@@ -50,53 +52,40 @@ struct ListScreen: View {
         }
     }
 
-    private var list: some View {
+    private func list(_ listings: [Listing]) -> some View {
         List {
-            if !onNow.isEmpty {
-                Section("On now") {
-                    ForEach(onNow) { row(for: $0) }
-                }
-            }
-            if !soon.isEmpty {
-                Section("Starting soon") {
-                    ForEach(soon) { row(for: $0) }
-                }
-            }
-            if !later.isEmpty {
-                Section("Coming up") {
-                    ForEach(later) { row(for: $0) }
-                }
-            }
-            if let generatedAt = store.generatedAt {
-                Section {
-                    HStack {
-                        Text("Events updated")
-                        Spacer()
-                        Text(generatedAt, style: .relative) + Text(" ago")
+            ForEach(Browse.sections(listings, now: now)) { section in
+                Section(section.title) {
+                    ForEach(section.listings) { listing in
+                        NavigationLink(value: listing.event) {
+                            EventRow(listing: listing, origin: origin, now: now)
+                        }
                     }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 }
             }
+            freshness.listRowSeparator(.hidden)
         }
-        .listStyle(.insetGrouped)
-        // Declared once for the whole stack. Attaching this inside the row
-        // builder would re-register it for every visible row, which SwiftUI
-        // warns about and which makes the destination non-deterministic.
-        .navigationDestination(for: Event.self) { EventDetailView(event: $0) }
-    }
-
-    private func row(for event: Event) -> some View {
-        NavigationLink(value: event) {
-            EventRow(event: event, location: location, now: now)
-        }
+        .listStyle(.plain)
+        .refreshable { await store.refresh(force: true) }
     }
 
     @ViewBuilder
-    private var emptyState: some View {
-        if !store.hasLoaded {
-            ProgressView("Loading events")
-        } else if let error = store.lastError {
+    private var freshness: some View {
+        Group {
+            if store.lastError != nil {
+                Text("Couldn't check for new events. Showing the last ones saved.")
+            } else if let checked = store.lastChecked {
+                Text("Up to date as of \(Formatters.time(checked))")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func emptyState(hasEvents: Bool) -> some View {
+        if store.events.isEmpty, let error = store.lastError {
             ContentUnavailableView {
                 Label("Could not load events", systemImage: "wifi.exclamationmark")
             } description: {
@@ -104,109 +93,33 @@ struct ListScreen: View {
             } actions: {
                 Button("Try again") { Task { await store.refresh(force: true) } }
             }
-        } else if !settings.mutedCategories.isEmpty {
+        } else if store.events.isEmpty, store.isRefreshing || !store.hasLoaded {
+            ProgressView("Loading events")
+        } else if hasEvents {
             ContentUnavailableView {
-                Label("Nothing matches your filters", systemImage: "line.3.horizontal.decrease.circle")
+                Label("Nothing on \(filter.when.phrase)", systemImage: "calendar")
             } description: {
-                Text("You have muted \(settings.mutedCategories.count) categories.")
+                if let category = filter.category { Text("No \(category.label) events match.") }
             } actions: {
-                Button("Show all categories") { settings.mutedCategories = [] }
+                Button("See everything coming up") {
+                    filter.category = nil
+                    filter.when = .all
+                }
             }
         } else {
             ContentUnavailableView {
                 Label("No events within \(Int(settings.browseRadiusMiles)) miles",
                       systemImage: "mappin.slash")
             } description: {
-                Text("Try widening the radius in Settings.")
-            }
-        }
-    }
-}
-
-// MARK: - Row
-
-struct EventRow: View {
-    let event: Event
-    let location: CLLocation?
-    var now: Date = .now
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: event.category.symbolName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background(event.category.tint, in: RoundedRectangle(cornerRadius: 8))
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(event.title)
-                    .font(.body.weight(.medium))
-                    .lineLimit(2)
-
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 4)
-
-            VStack(alignment: .trailing, spacing: 3) {
-                if event.isHappeningNow(asOf: now) {
-                    Text("NOW")
-                        .font(.caption2.bold())
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.red, in: Capsule())
-                } else {
-                    Text(Formatters.time(event.start, estimated: event.startIsEstimated))
-                        .font(.caption.weight(.medium))
-                        .monospacedDigit()
-                }
-                if let location {
-                    Text(Formatters.distance(event.distance(from: location)))
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                Text(settings.mutedCategories.isEmpty
+                     ? "Try looking further out."
+                     : "You have \(settings.mutedCategories.count) categories turned off in Settings.")
+            } actions: {
+                Button("Show everything") {
+                    settings.browseRadiusMiles = 100
+                    settings.mutedCategories = []
                 }
             }
-        }
-        .padding(.vertical, 2)
-    }
-
-    private var subtitle: String {
-        var parts = [event.venue.name]
-        if !event.isHappeningNow(asOf: now) {
-            parts.insert(Formatters.day(event.start, now: now), at: 0)
-        }
-        if let price = event.priceLabel { parts.append(price) }
-        return parts.joined(separator: " · ")
-    }
-}
-
-// MARK: - Filters
-
-struct CategoryFilterMenu: View {
-    @EnvironmentObject private var settings: UserSettings
-
-    var body: some View {
-        Menu {
-            ForEach(EventCategory.allCases) { category in
-                Button {
-                    settings.toggle(category)
-                } label: {
-                    Label(category.label,
-                          systemImage: settings.isMuted(category) ? "circle" : "checkmark.circle.fill")
-                }
-            }
-            if !settings.mutedCategories.isEmpty {
-                Divider()
-                Button("Show all") { settings.mutedCategories = [] }
-            }
-        } label: {
-            Image(systemName: settings.mutedCategories.isEmpty
-                  ? "line.3.horizontal.decrease.circle"
-                  : "line.3.horizontal.decrease.circle.fill")
         }
     }
 }

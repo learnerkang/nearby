@@ -10,6 +10,9 @@ final class EventStore: ObservableObject {
 
     @Published private(set) var events: [Event] = []
     @Published private(set) var generatedAt: Date?
+    /// When the server last confirmed what we have is current. `generatedAt`
+    /// only moves when an event changes, so it reads as stale when it is not.
+    @Published private(set) var lastChecked: Date?
     @Published private(set) var isRefreshing = false
     @Published private(set) var lastError: String?
     /// False until the on-disk cache has been consulted, so the UI can tell
@@ -48,6 +51,7 @@ final class EventStore: ObservableObject {
                 // let them see that we did check.
                 log.debug("forced refresh: already up to date")
             }
+            lastChecked = .now
             hasLoaded = true
         } catch {
             lastError = error.localizedDescription
@@ -73,18 +77,10 @@ final class EventStore: ObservableObject {
             .filter { !$0.isOver(asOf: now) }
             .filter { !settings.isMuted($0.category) }
             .filter { event in
-                guard let location else { return true }
+                guard let location = Browse.origin(for: location) else { return true }
                 return event.distance(from: location) <= radiusMetres
             }
             .sorted { $0.start < $1.start }
-    }
-
-    /// Everything on tonight, for the "what is on right now" section.
-    func tonight(from location: CLLocation?,
-                 settings: UserSettings,
-                 now: Date = .now) -> [Event] {
-        visibleEvents(from: location, settings: settings, now: now)
-            .filter { $0.isActive(within: AppConfig.notificationLookahead, asOf: now) }
     }
 
     func event(withID id: String) -> Event? {

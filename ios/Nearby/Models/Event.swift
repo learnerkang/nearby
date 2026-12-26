@@ -53,7 +53,7 @@ enum EventCategory: String, Codable, CaseIterable, Identifiable, Sendable {
         case .nightlife: .purple
         case .sports: .green
         case .arts: .orange
-        case .comedy: .yellow
+        case .comedy: .indigo
         case .food: .red
         case .community: .teal
         case .outdoors: .mint
@@ -145,18 +145,47 @@ struct Event: Codable, Identifiable, Hashable, Sendable {
 
     func isOver(asOf now: Date = .now) -> Bool { endOrAssumed < now }
 
+    /// Longer than any single show, so the listing covers a run of dates:
+    /// "Magique, Dec 5 - Dec 31". The source gives no nightly times.
+    static let longestSingleShow: TimeInterval = 18 * 3600
+
+    var isRun: Bool {
+        guard let end else { return false }
+        return end.timeIntervalSince(start) > Self.longestSingleShow
+    }
+
+    /// A run is only known to be on at its opening. Treating the whole span as
+    /// "on now" would badge a December-long show, and send arrival alerts for
+    /// it, at 4am.
     func isHappeningNow(asOf now: Date = .now) -> Bool {
-        start <= now && now <= endOrAssumed
+        let until = isRun ? start.addingTimeInterval(Self.assumedDuration) : endOrAssumed
+        return start <= now && now <= until
     }
 
     /// True if the event is running now or starts within `window`.
     func isActive(within window: TimeInterval, asOf now: Date = .now) -> Bool {
-        !isOver(asOf: now) && start <= now.addingTimeInterval(window)
+        isHappeningNow(asOf: now)
+            || (start > now && start <= now.addingTimeInterval(window))
     }
 
     func distance(from location: CLLocation) -> CLLocationDistance {
         CLLocation(latitude: venue.lat, longitude: venue.lon).distance(from: location)
     }
+
+    /// Who listed it, in words a person would recognise.
+    var sourceLabel: String {
+        switch source {
+        case "unr": "University of Nevada, Reno"
+        case "cargo_reno": "Cargo Concert Hall"
+        case "holland_project": "The Holland Project"
+        case "brewery_arts": "Brewery Arts Center"
+        case "discovery_museum": "The Discovery"
+        case "seatgeek": "SeatGeek"
+        default: source.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    var sellsTickets: Bool { source == "ticketmaster" || source == "seatgeek" }
 
     var priceLabel: String? {
         if isFree { return "Free" }

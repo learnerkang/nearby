@@ -1,0 +1,70 @@
+name: iOS app
+
+# Builds the app and runs it on a simulator, since the owner works on Windows.
+# The UI test's pictures of every screen are attached to each run.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [NearbyTests, NearbyUITests]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate the project
+        run: |
+          sudo systemsetup -settimezone America/Los_Angeles > /dev/null 2>&1 || true
+          brew install xcodegen
+          cd ios && xcodegen generate
+          # XcodeGen has overwritten this file before; see CLAUDE.md.
+          git diff --exit-code Nearby/Info.plist
+
+      - name: Start a simulator in Reno
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 17"))][0].udid')
+          echo "UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid"
+          xcrun simctl location "$udid" set 39.5296,-119.8138
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test -project ios/Nearby.xcodeproj -scheme Nearby \
+            -destination "id=$UDID" -only-testing:${{ matrix.suite }} \
+            -parallel-testing-enabled NO -resultBundlePath result.xcresult \
+            | xcbeautify --renderer github-actions
+
+      - name: Collect screenshots
+        if: always() && matrix.suite == 'NearbyUITests'
+        run: |
+          xcrun xcresulttool export attachments --path result.xcresult --output-path raw
+          mkdir -p screens
+          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' raw/manifest.json \
+            | while IFS=$'\t' read -r file name; do
+                case "$file" in *.png|*.jpg|*.jpeg|*.heic) cp "raw/$file" "screens/${name%%_*}.${file##*.}";; esac
+              done
+          ls screens
+
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.suite == 'NearbyUITests'
+        with:
+          name: screens
+          path: screens
+          retention-days: 14

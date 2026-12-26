@@ -19,6 +19,13 @@ enum AppConfig {
     /// Fallback map centre before the first location fix: downtown Reno.
     static let fallbackCenter = CLLocationCoordinate2D(latitude: 39.5296, longitude: -119.8138)
 
+    /// How far the snapshot reaches. Someone further out than this is browsing
+    /// from away, so "near me" stops meaning anything.
+    static let regionRadius: CLLocationDistance = 100 * 1609.344
+
+    /// The pipeline publishes this often; match it while the app is open.
+    static let foregroundRefreshInterval: TimeInterval = 5 * 60
+
     // MARK: Geofencing
 
     /// iOS allows an app 20 monitored regions, total. We spend 19 on venues
@@ -39,9 +46,6 @@ enum AppConfig {
     static let venueClusterRadius: CLLocationDistance = 150
     static let recomputeRegionRadius: CLLocationDistance = 5_000
     static let recomputeRegionID = "nearby.recompute"
-
-    /// How far ahead an event counts as "tonight" for an arrival alert.
-    static let notificationLookahead: TimeInterval = 6 * 3600
 
     /// Never alert twice for the same event.
     static let notificationCooldown: TimeInterval = 12 * 3600
