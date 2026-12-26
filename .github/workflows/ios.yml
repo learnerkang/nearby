@@ -51,18 +51,28 @@ jobs:
           set -o pipefail
           xcodebuild test -project ios/Nearby.xcodeproj -scheme Nearby \
             -destination "id=$UDID" \
+            -skip-testing:NearbyUITests/ScreenshotTests/testDarkMode \
             -parallel-testing-enabled NO -resultBundlePath result.xcresult \
+            | xcbeautify --renderer github-actions
+          xcrun simctl ui "$UDID" appearance dark
+          xcodebuild test-without-building -project ios/Nearby.xcodeproj -scheme Nearby \
+            -destination "id=$UDID" \
+            -only-testing:NearbyUITests/ScreenshotTests/testDarkMode \
+            -parallel-testing-enabled NO -resultBundlePath dark.xcresult \
             | xcbeautify --renderer github-actions
 
       - name: Collect screenshots
         if: always()
         run: |
-          xcrun xcresulttool export attachments --path result.xcresult --output-path raw
           mkdir -p screens
-          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' raw/manifest.json \
-            | while IFS=$'\t' read -r file name; do
-                case "$file" in *.png|*.jpg|*.jpeg|*.heic) cp "raw/$file" "screens/${name%%_*}.${file##*.}";; esac
-              done
+          for run in result dark; do
+            [ -d $run.xcresult ] || continue
+            xcrun xcresulttool export attachments --path $run.xcresult --output-path raw-$run
+            jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' raw-$run/manifest.json \
+              | while IFS=$'\t' read -r file name; do
+                  case "$file" in *.png|*.jpg|*.jpeg|*.heic) cp "raw-$run/$file" "screens/${name%%_*}.${file##*.}";; esac
+                done
+          done
           ls screens
 
       - uses: actions/upload-artifact@v4

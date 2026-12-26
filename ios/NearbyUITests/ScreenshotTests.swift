@@ -8,7 +8,7 @@ final class ScreenshotTests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
     override func tearDown() {
-        if testRun?.hasSucceeded == false { snap("failed-" + name.filter(\.isLetter)) }
+        if let run = testRun, run.totalFailureCount > 0 { snap("failed-" + name.filter(\.isLetter)) }
     }
 
     /// A list's first cell can be its heading, so go by identifier.
@@ -102,14 +102,18 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertTrue(sheet.exists || app.cells.firstMatch.exists, "tapping pins never opened a venue")
     }
 
-    func test4DarkAndLargeText() {
+    /// CI runs this one by itself after switching the simulator to dark mode;
+    /// switching from inside a test has no effect.
+    func testDarkMode() {
         launchPastOnboarding()
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
         settle()
         snap("10-dark")
-        XCUIDevice.shared.appearance = .light
-        app.terminate()
+        app.tabBars.buttons["Map"].tap()
+        settle()
+        snap("10-dark-map")
+    }
+
+    func test4LargeText() {
         launchPastOnboarding(["-UIPreferredContentSizeCategoryName",
                               "UICTContentSizeCategoryAccessibilityL"])
         settle()
