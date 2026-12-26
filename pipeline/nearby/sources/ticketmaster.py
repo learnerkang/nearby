@@ -57,21 +57,29 @@ class TicketmasterSource(Source):
             "startDateTime": _iso_z(now),
             "endDateTime": _iso_z(now + timedelta(days=self.horizon_days)),
         }
+        # Hotel packages repeat a show under a room-booking link. Yielded last,
+        # they lose to the real listing when duplicates are merged.
+        packages: list[Event] = []
         page = 0
         while page * PAGE_SIZE < MAX_OFFSET:
             body = http_get(ENDPOINT, params={**params, "page": page},
                             check_robots=False).json()
             items = (body.get("_embedded") or {}).get("events") or []
             if not items:
-                return
+                break
             for raw in items:
                 ev = self._parse(raw)
-                if ev is not None:
+                if ev is None:
+                    continue
+                if clean_title(raw.get("name") or "") != (raw.get("name") or "").strip():
+                    packages.append(ev)
+                else:
                     yield ev
             info = body.get("page") or {}
             if page + 1 >= int(info.get("totalPages") or 1):
-                return
+                break
             page += 1
+        yield from packages
 
     def _parse(self, raw: dict[str, Any]) -> Optional[Event]:
         dates = raw.get("dates") or {}
